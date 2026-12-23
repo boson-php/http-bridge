@@ -4,56 +4,60 @@ declare(strict_types=1);
 
 namespace Boson\Bridge\Http\Tests;
 
-use Boson\Bridge\Http\Tests\Stub\RecordingBodyDecoder;
-use Boson\Bridge\Http\Tests\Stub\RecordingServerGlobalsProvider;
 use Boson\Bridge\Http\Tests\Stub\TestHttpAdapter;
 use Boson\Component\GlobalsProvider\ServerGlobalsProviderInterface;
 use Boson\Component\Http\Body\BodyDecoderInterface;
 use Boson\Component\Http\Request;
-use Testo\Assert;
-use Testo\Test;
+use Boson\Contracts\Http\RequestInterface;
+use PHPUnit\Framework\Attributes\Group;
 
-#[Test]
-final class HttpAdapterTest
+#[Group('boson-php/http-bridge')]
+final class HttpAdapterTest extends TestCase
 {
     public function testConstructorUsesDefaults(): void
     {
         $adapter = $this->createTestAdapter();
 
-        Assert::instanceOf($this->getProperty($adapter, 'server'), ServerGlobalsProviderInterface::class);
-        Assert::instanceOf($this->getProperty($adapter, 'post'), BodyDecoderInterface::class);
+        self::assertInstanceOf(ServerGlobalsProviderInterface::class, $this->getProperty($adapter, 'server'));
+        self::assertInstanceOf(BodyDecoderInterface::class, $this->getProperty($adapter, 'post'));
     }
 
     public function testConstructorUsesCustomDependencies(): void
     {
-        $server = new RecordingServerGlobalsProvider();
-        $body = new RecordingBodyDecoder();
+        $server = $this->createMock(ServerGlobalsProviderInterface::class);
+        $body = $this->createMock(BodyDecoderInterface::class);
         $adapter = $this->createTestAdapter($server, $body);
 
-        Assert::same($this->getProperty($adapter, 'server'), $server);
-        Assert::same($this->getProperty($adapter, 'post'), $body);
+        self::assertSame($server, $this->getProperty($adapter, 'server'));
+        self::assertSame($body, $this->getProperty($adapter, 'post'));
     }
 
     public function testGetDecodedBodyDelegatesToBodyDecoder(): void
     {
-        $request = new Request(url: 'https://example.com/foo');
-        $body = new RecordingBodyDecoder(['foo' => 'bar']);
+        $request = $this->createMock(RequestInterface::class);
+        $body = $this->createMock(BodyDecoderInterface::class);
+        $body->expects(self::once())
+            ->method('decode')
+            ->with($request)
+            ->willReturn(['foo' => 'bar']);
 
         $adapter = $this->createTestAdapter(null, $body);
 
-        Assert::same($adapter->callGetDecodedBody($request), ['foo' => 'bar']);
-        Assert::same($body->requests, [$request]);
+        self::assertSame(['foo' => 'bar'], $adapter->callGetDecodedBody($request));
     }
 
     public function testGetServerParametersDelegatesToProvider(): void
     {
-        $request = new Request(url: 'https://example.com/foo');
-        $server = new RecordingServerGlobalsProvider(['X-FOO' => 'bar']);
+        $request = $this->createMock(RequestInterface::class);
+        $server = $this->createMock(ServerGlobalsProviderInterface::class);
+        $server->expects(self::once())
+            ->method('getServerGlobals')
+            ->with($request)
+            ->willReturn(['X-FOO' => 'bar']);
 
         $adapter = $this->createTestAdapter($server);
 
-        Assert::same($adapter->callGetServerParameters($request), ['X-FOO' => 'bar']);
-        Assert::same($server->requests, [$request]);
+        self::assertSame(['X-FOO' => 'bar'], $adapter->callGetServerParameters($request));
     }
 
     public function testGetQueryParametersParsesQueryString(): void
@@ -63,7 +67,7 @@ final class HttpAdapterTest
 
         $result = $adapter->callGetQueryParameters($request);
 
-        Assert::same($result, ['bar' => 'baz', 'arr' => ['1', '2']]);
+        self::assertSame(['bar' => 'baz', 'arr' => ['1', '2']], $result);
     }
 
     public function testGetQueryParametersReturnsEmptyArrayForEmptyQuery(): void
@@ -73,7 +77,7 @@ final class HttpAdapterTest
 
         $result = $adapter->callGetQueryParameters($request);
 
-        Assert::same($result, []);
+        self::assertSame([], $result);
     }
 
     private function createTestAdapter(
